@@ -1,0 +1,2 @@
+[13:07:50] [Symulacja | PID:2227276] Inicjalizacja systemu stacji paliw.
+[13:07:50] [Symulacja | PID:2227276] Zakonczono dzialanie symulacji.
