@@ -1,16 +1,102 @@
 #include "common.h"
 #include <sys/wait.h>
+#include <signal.h>
+
+int shm_id = -1;
+int sem_id = -1;
+StacjaPaliw *stacja = NULL;
+
+void sprzataj_zasoby() {
+	if (stacja != NULL && stacja != (void *)-1) {
+		if (shmdt(stacja) == -1) {
+			perror("Blad odlaczenia pamieci dzielonej(shmdt)");
+		}
+	}
+	if (shm_id != -1) {
+		if (shmctl(shm_id, IPC_RMID, NULL) == -1) {
+			perror("Blad usuniecia pamieci dzielonej(shmctl)");
+		}
+	}
+	if (sem_id != -1) {
+		if (semctl(sem_id, 0, IPC_RMID) == -1) {
+			perror("Blad usuniecia semaforow(semctl)");
+		}
+	}
+	zapisz_log("Symulacja", "Zasoby IPC zostaly poprawnie usuniete.");
+}
+
+
+void obsluga_sigint(int sig) {
+	(void)sig;
+	zapisz_log("Symulacja", "Otrzymano SIGINT. Przerywanie symulacji...");
+	if (stacja != NULL && stacja != (void *)-1) {
+		stacja->stacja_otwarta = 0;
+		stacja->ewakuacja = 1;
+	}
+	exit(EXIT_SUCCESS);
+}
+
 
 int main() {
-	zapisz_log("Symulacja", "Inicjalizacja systemu stacji paliw.");
+	atexit(sprzataj_zasoby);
+	signal(SIGINT, obsluga_sigint);
+
+	zapisz_log("Symulacja", "Inicjalizacja systemu stacji paliw...");
+
+	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
+	key_t klucz_sem = ftok(KLUCZ_SHM_PATH, KLUCZ_SEM_ID);
+
+	if (klucz_shm == -1 || klucz_sem == -1) {
+		perror("Blad ftok");
+		exit(EXIT_FAILURE);
+	}
+
+	shm_id = shmget(klucz_shm, sizeof(StacjaPaliw), IPC_CREAT | IPC_EXCL | 0600);
+	if (shm_id == -1) {
+		perror("Blad shmget");
+		exit(EXIT_FAILURE);
+	}
+
+	stacja = (StacjaPaliw *)shmat(shm_id, NULL, 0);
+	if (stacja == (void *)-1) {
+		perror("Blad shmat");
+                exit(EXIT_FAILURE);
+	}
+
+	sem_id = semget(klucz_sem, LICZBA_SEMAFOROW, IPC_CREAT | IPC_EXCL | 0600);
+	if (sem_id == -1) {
+		perror("Blad semget");
+                exit(EXIT_FAILURE);
+	}
+
+	if (semctl(sem_id, SEM_MUTEX_STACJA, SETVAL, 1) == -1 || semctl(sem_id, SEM_PARKING, SETVAL, MIEJSCA_PARKINGOWE) == -1) {
+		perror("Blad semctl(SETVAL)");
+                exit(EXIT_FAILURE);
+	}
+
+
+	//inicjalizacja stanu poczatkowego
+	memset(stacja, 0, sizeof(StacjaPaliw));
+	stacja->stacja_otwarta = 1;
+	stacja->ewakuacja = 0;
+	stacja->aktywne_kasy = 1;
+
+	for (int i = 0; i < LICZBA_DYSTRYBUTOROW; i++) {
+		stacja->dystrybutory[i].aktywne = 1;
+	}
+
+ 	for (int i = 0; i < LICZBA_LADOWAREK; i++) {
+                stacja->ladowarki[i].aktywne = 1;
+        }
+
+	zapisz_log("Symulacja", "Pamieci dzielone i semafory zainicjalizowane");
+
 
 	pid_t pid_kierownika = fork();
 	if (pid_kierownika == -1) {
 		perror("Blad fork dla kierownika");
 		exit(EXIT_FAILURE);
-	}
-
-	if (pid_kierownika == 0) {
+	} else if (pid_kierownika == 0) {
 		//proces potomny odpala kierownika
 		execl("./kierownik", "kierownik", NULL);
 		perror("Blad execl dla kierownika");

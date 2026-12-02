@@ -34,3 +34,8 @@ void zapisz_log(const char *kto, const char *wiadomosc) {
 		perror("Blad zamkniecia plikuu logow(close)");
 	}
 }
+
+//TODO
+void sem_czekaj();
+
+void sem_sygnalizuj();
