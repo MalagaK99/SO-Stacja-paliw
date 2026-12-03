@@ -91,7 +91,7 @@ int main() {
 
 	zapisz_log("Symulacja", "Pamieci dzielone i semafory zainicjalizowane");
 
-
+	//uruchomienie procesu kierownika
 	pid_t pid_kierownika = fork();
 	if (pid_kierownika == -1) {
 		perror("Blad fork dla kierownika");
@@ -103,7 +103,28 @@ int main() {
 		exit(EXIT_FAILURE);
 	}
 
-	wait(NULL);
+	for (int i = 0; i < LICZBA_KAS; i++) {
+		pid_t pid_kasy = fork();
+		if (pid_kasy == -1) {
+			perror("Blad fork dla kasjera");
+			exit(EXIT_FAILURE);
+		} else if (pid_kasy == 0) {
+			char nr_kasy[8];
+			snprintf(nr_kasy, sizeof(nr_kasy), "%d", i);
+			execl("./kasjer", "kasjer", nr_kasy, NULL);
+			perror("Blad execl dla kasjera");
+			exit(EXIT_FAILURE);
+		}
+	}
+	//testowo, usun
+	sleep(3);
+
+	sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+	stacja->stacja_otwarta = 0;
+	sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+	while (wait(NULL) > 0);
+
 	zapisz_log("Symulacja", "Zakonczono dzialanie symulacji.");
 	return 0;
 }

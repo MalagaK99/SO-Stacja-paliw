@@ -35,7 +35,29 @@ void zapisz_log(const char *kto, const char *wiadomosc) {
 	}
 }
 
-//TODO
-void sem_czekaj();
 
-void sem_sygnalizuj();
+void sem_czekaj(int sem_id, int sem_num) {
+	struct sembuf op;
+	op.sem_num = sem_num;
+	op.sem_op = -1;
+	op.sem_flg = 0;
+
+	while (semop(sem_id, &op, 1) == -1) {
+		if (errno != EINTR) {
+			perror("Blad semop(czekaj)");
+			exit(EXIT_FAILURE);
+		}
+	}
+}
+
+void sem_sygnalizuj(int sem_id, int sem_num) {
+	struct sembuf op;
+	op.sem_num = sem_num;
+	op.sem_op = 1;
+	op.sem_flg = 0;
+
+	if (semop(sem_id, &op, 1) == -1) {
+		perror("Blad semop(sygnalizuj)");
+		exit(EXIT_FAILURE);
+	}
+}
