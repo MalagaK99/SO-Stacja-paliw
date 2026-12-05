@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/shm.h>
 #include <sys/sem.h>
+#include <sys/msg.h>
 
 #define LICZBA_DYSTRYBUTOROW 8
 #define LICZBA_LADOWAREK 2
@@ -29,6 +30,31 @@
 #define KLUCZ_SHM_PATH "."
 #define KLUCZ_SHM_ID 'S'
 #define KLUCZ_SEM_ID 'M'
+
+#define KLUCZ_MSG_ID 'K'
+
+#define MSG_KLIENT_ZWYKLY 1
+#define MSG_KLIENT_VIP 2
+
+typedef enum {
+	PALIWO_E5,
+	PALIWO_E10,
+	PALIWO_B7,
+	PALIWO_B10,
+	PALIWO_LPG,
+	PALIWO_NIEOBSLUGIWANE, //CNG, LNG, H2 - odjazd bez tankowania
+	POJAZD_ELEKTRYCZNY,
+	TYLKO_SKLEP
+} TypKlienta;
+
+typedef struct {
+	long mtype; //1-zwykly, 2-VIP. lub PID kierowcy przy odpowiedzi z kasy
+	pid_t pid_kierowcy;
+	int nr_stanowiska;
+	int czy_bistro;
+	int czy_ciezarowka;
+} KomunikatKasa;
+
 
 typedef struct {
 	int aktywne;

@@ -9,10 +9,13 @@ int main(int argc, char *argv[]) {
 
 	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
 	key_t klucz_sem = ftok(KLUCZ_SHM_PATH, KLUCZ_SEM_ID);
+	key_t klucz_msg = ftok(KLUCZ_SHM_PATH, KLUCZ_MSG_ID);
 
 	int shm_id = shmget(klucz_shm, sizeof(StacjaPaliw), 0600);
 	int sem_id = semget(klucz_sem, LICZBA_SEMAFOROW, 0600);
-	if (shm_id == -1 || sem_id == -1) {
+	int msg_id = msgget(klucz_msg, 0600);
+
+	if (shm_id == -1 || sem_id == -1 || msg_id == -1) {
 		perror("Kasjer: blad dostepu do IPC");
 		exit(EXIT_FAILURE);
 	}
@@ -25,19 +28,58 @@ int main(int argc, char *argv[]) {
 
 	char nazwa[32];
 	snprintf(nazwa, sizeof(nazwa), "KASJER_%d", nr_kasy + 1);
-
 	zapisz_log(nazwa, "Stanowisko kasowe uruchomione i podlaczone do pamieci stacji");
+
+	KomunikatKasa msg;
 
 	while (1) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 		int otwarta = stacja->stacja_otwarta;
 		int ewakuacja = stacja->ewakuacja;
+		int aktywne = stacja->aktywne_kasy;
 		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 
 		if (!otwarta || ewakuacja) {
 			break;
 		}
-		usleep(200000);
+
+		if (nr_kasy >= aktywne) {
+			usleep(200000);
+			continue;
+		}
+
+		ssize_t odebrano = msgrcv(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), MSG_KLIENT_VIP, IPC_NOWAIT);
+
+		if (odebrano == -1 && errno == ENOMSG) {
+			odebrano = msgrcv(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), MSG_KLIENT_ZWYKLY, IPC_NOWAIT);
+		}
+
+		if (odebrano > 0) {
+			char info[128];
+			snprintf(info, sizeof(info), "Obsluguje klienta PID:%d (VIP:%s, stanowisko:%d, bistro:%d)",
+				msg.pid_kierowcy, (msg.mtype == MSG_KLIENT_VIP ? "TAK" : "NIE"),
+				msg.nr_stanowiska + 1, msg.czy_bistro);
+			zapisz_log(nazwa, info);
+
+			usleep(msg.czy_bistro ? 400000 : 200000); //dluzszy czas obslugi w bistro
+
+			if (msg.nr_stanowiska >= 0 && msg.nr_stanowiska < LICZBA_DYSTRYBUTOROW) {
+				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+				stacja->dystrybutory[msg.nr_stanowiska].zajete = 0;
+				stacja->dystrybutory[msg.nr_stanowiska].do_zaplaty_id = 0;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			}
+
+			msg.mtype = msg.pid_kierowcy;
+			if (msgsnd(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), 0) == -1) {
+				if (errno != EIDRM && errno != EINVAL) {
+					perror("Kasjer: blad msgsnd(potwierdzanie)");
+				}
+			}
+
+		} else {
+			usleep(100000);
+		}
 	}
 
 	zapisz_log(nazwa, "Zamykanie kasy i konczenie pracy");

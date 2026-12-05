@@ -2,6 +2,8 @@
 #include <sys/wait.h>
 #include <signal.h>
 
+int msg_id = -1;
+
 int shm_id = -1;
 int sem_id = -1;
 StacjaPaliw *stacja = NULL;
@@ -20,6 +22,12 @@ void sprzataj_zasoby() {
 	if (sem_id != -1) {
 		if (semctl(sem_id, 0, IPC_RMID) == -1) {
 			perror("Blad usuniecia semaforow(semctl)");
+		}
+	}
+
+	if (msg_id != -1) {
+		if (msgctl(msg_id, IPC_RMID, NULL) == -1) {
+			perror("Blad usunieccia kolejki komunikatow(msgctl)");
 		}
 	}
 	zapisz_log("Symulacja", "Zasoby IPC zostaly poprawnie usuniete.");
@@ -45,6 +53,18 @@ int main() {
 
 	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
 	key_t klucz_sem = ftok(KLUCZ_SHM_PATH, KLUCZ_SEM_ID);
+
+	key_t klucz_msg = ftok(KLUCZ_SHM_PATH, KLUCZ_MSG_ID);
+	if (klucz_msg == -1) {
+		perror("Blad ftok dla kolejki");
+		exit(EXIT_FAILURE);
+	}
+
+	msg_id = msgget(klucz_msg, IPC_CREAT | IPC_EXCL | 0600);
+	if (msg_id == -1) {
+		perror("Blad msgget");
+		exit(EXIT_FAILURE);
+	}
 
 	if (klucz_shm == -1 || klucz_sem == -1) {
 		perror("Blad ftok");
