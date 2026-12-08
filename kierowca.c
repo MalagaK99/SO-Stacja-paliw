@@ -54,9 +54,60 @@ int main() {
 		return 0;
 	}
 
-	char info[128];
-	snprintf(info, sizeof(info), "Przyjechal klient (typ: %d, ciezarowka: %d)", typ, czy_ciezarowka);
-	zapisz_log("Kierowca", info);
+	int wybrane_stanowisko = -1;
+
+	if (typ != TYLKO_SKLEP) {
+		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+		int min_kolejka = 999999;
+
+		if (typ == POJAZD_ELEKTRYCZNY) {
+			for (int i = 0; i < LICZBA_LADOWAREK; i++) {
+				if (stacja->ladowarki[i].aktywne && 
+				stacja->ladowarki[i].dlugosc_kolejki < min_kolejka) {
+					min_kolejka = stacja->ladowarki[i].dlugosc_kolejki;
+					wybrane_stanowisko = i;
+				}
+			}
+
+			if (wybrane_stanowisko != -1) {
+				stacja->ladowarki[wybrane_stanowisko].dlugosc_kolejki++;
+			}
+		} else {
+			for (int i = 0; i < LICZBA_DYSTRYBUTOROW; i++) {
+				if (stacja->dystrybutory[i].aktywne &&
+				czy_pasuje_stanowisko(i, typ, czy_ciezarowka) &&
+				stacja->dystrybutory[i].dlugosc_kolejki < min_kolejka) {
+					min_kolejka = stacja->dystrybutory[i].dlugosc_kolejki;
+					wybrane_stanowisko = i;
+				}
+			}
+
+			if (wybrane_stanowisko != -1) {
+				stacja->dystrybutory[wybrane_stanowisko].dlugosc_kolejki++;
+			}
+		}
+
+		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+		if (wybrane_stanowisko == -1) {
+			zapisz_log("Kierowca", "Brak aktywnego stanowsika dla tego pojazdu. Odjezdza");
+			shmdt(stacja);
+			return 0;
+		}
+
+		char info[128];
+		snprintf(info, sizeof(info), "Wybral %s nr %d (kolejka przed nim %d).",
+			(typ == POJAZD_ELEKTRYCZNY ? "ladowarke" : "dystrybutor"),
+			wybrane_stanowisko + 1, min_kolejka);
+		zapisz_log("Kierowca", info);
+
+		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+		if (typ == POJAZD_ELEKTRYCZNY) stacja->ladowarki[wybrane_stanowisko].dlugosc_kolejki--;
+		else stacja->dystrybutory[wybrane_stanowisko].dlugosc_kolejki--;
+		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+	}
+
+
 
 	shmdt(stacja);
 	return 0;
