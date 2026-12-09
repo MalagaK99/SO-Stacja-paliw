@@ -101,10 +101,55 @@ int main() {
 			wybrane_stanowisko + 1, min_kolejka);
 		zapisz_log("Kierowca", info);
 
-		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-		if (typ == POJAZD_ELEKTRYCZNY) stacja->ladowarki[wybrane_stanowisko].dlugosc_kolejki--;
-		else stacja->dystrybutory[wybrane_stanowisko].dlugosc_kolejki--;
-		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+		while (1) {
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			if (stacja->ewakuacja) {
+				if (typ == POJAZD_ELEKTRYCZNY) stacja->ladowarki[wybrane_stanowisko].dlugosc_kolejki--;
+				else stacja->dystrybutory[wybrane_stanowisko].dlugosc_kolejki--;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				zapisz_log("Kierowca", "EWAKUACJA! Opiszcza kolejkie i wyjezdza ze stacji.");
+				shmdt(stacja);
+				return 0;
+			}
+
+			Stanowisko *st = (typ == POJAZD_ELEKTRYCZNY) ?
+					&stacja->ladowarki[wybrane_stanowisko] :
+					&stacja->dystrybutory[wybrane_stanowisko];
+			if (!st->aktywne) {
+				st->dlugosc_kolejki--;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				zapisz_log("Kierowca", "Stanowisko zostalo zamkniete przez kierownika. Odjezdza.");
+				shmdt(stacja);
+				return 0;
+			}
+
+			if (!st->zajete) {
+				st->zajete = 1;
+				st->dlugosc_kolejki--;
+				st->do_zaplaty_id = getpid();
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				break;
+			}
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			usleep(100000);
+
+			if (typ == POJAZD_ELEKTRYCZNY) {
+				zapisz_log("Kierowca", "Rozpoczyna szybkie ladowanie baterii...");
+				usleep(600000);
+				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+				stacja->ladowarki[wybrane_stanowisko].zajete = 0;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				zapisz_log("Kierowca", "Zakonczyl ladowanie i zwalnia ladowarke.");
+			} else {
+				zapisz_log("Kierowca", "Rozpoczyna tankowanie paliwa...");
+				usleep(300000);
+				zapisz_log("Kierowca", "Zakonczyl tankowanie i idzie oplacic rachunek.");
+
+				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+				stacja->dystrybutory[wybrane_stanowisko].zajete = 0;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			}
+		}
 	}
 
 

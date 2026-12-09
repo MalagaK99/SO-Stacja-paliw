@@ -136,7 +136,18 @@ int main() {
 			exit(EXIT_FAILURE);
 		}
 	}
-	//testowo, usun
+	srand(time(NULL));
+	for (int i = 0; i < 6; i++) {
+		pid_t pid_auta = fork();
+		if (pid_auta == -1) {
+			perror("Blad fork dla kierowcy");
+		} else if (pid_auta == 0) {
+			execl("./kierowca", "kierowca", NULL);
+			perror("Blad execl dla kierowcy");
+			exit(EXIT_FAILURE);
+		}
+		usleep((rand() % 300 + 150) * 1000);
+	}
 	sleep(3);
 
 	sem_czekaj(sem_id, SEM_MUTEX_STACJA);
