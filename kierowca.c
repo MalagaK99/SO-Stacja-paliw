@@ -14,9 +14,17 @@ int main() {
 
 	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
 	key_t klucz_sem = ftok(KLUCZ_SHM_PATH, KLUCZ_SEM_ID);
+	key_t klucz_msg = ftok(KLUCZ_SHM_PATH, KLUCZ_MSG_ID);
 
 	int shm_id = shmget(klucz_shm, sizeof(StacjaPaliw), 0600);
 	int sem_id = semget(klucz_sem, LICZBA_SEMAFOROW, 0600);
+	int msg_id = msgget(klucz_msg, 0600);
+
+	if (msg_id == -1) {
+		perror("Kierowca: blad do kolejki komunikatow");
+		exit(EXIT_FAILURE);
+	}
+
 	if (shm_id == -1 || sem_id == -1) {
 		perror("Kierowca: blad dostepu do IPC");
 		exit(EXIT_FAILURE);
@@ -32,7 +40,6 @@ int main() {
 	TypKlienta typ;
 	int czy_ciezarowka = 0;
 
-
 	if (los < 2) {
 		typ = TYLKO_SKLEP;
 	} else if (los < 7) {
@@ -47,6 +54,9 @@ int main() {
 			czy_ciezarowka = 1;
 		}
 	}
+
+	int czy_vip = ((rand() % 1000) < 3) ? 1 : 0;
+        int czy_bistro = (typ == TYLKO_SKLEP || (rand() % 100 < 20)) ? 1 : 0;
 
 	if (typ == PALIWO_NIEOBSLUGIWANE) {
 		zapisz_log("Kierowca", "Nadjechal pojazd z paliwem CNG/H2 - brak dystrybutora, odjezdza.");
@@ -145,8 +155,36 @@ int main() {
 				usleep(300000);
 				zapisz_log("Kierowca", "Zakonczyl tankowanie i idzie oplacic rachunek.");
 
+			}
+
+			if (typ != POJAZD_ELEKTRYCZNY || czy_bistro) {
+				KomunikatKasa msg;
+				msg.mtype = czy_vip ? MSG_KLIENT_VIP : MSG_KLIENT_ZWYKLY;
+				msg.pid_kierowcy = getpid();
+				msg.nr_stanowiska = (typ == POJAZD_ELEKTRYCZNY) ? -1 : wybrane_stanowisko;
+				msg.czy_bistro = czy_bistro;
+				msg.czy_ciezarowka = czy_ciezarowka;
+
 				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-				stacja->dystrybutory[wybrane_stanowisko].zajete = 0;
+				stacja->kolejki_kas[0]++;
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				zapisz_log("Kierowca", czy_vip ? "Wchodzi do pawilonu jako VIP(omija kolejke)." : "Ustawoa sie w kolejce do kasy.");
+
+				if (msgsnd(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), 0) == -1) {
+					perror("Kierowca: blad msgsnd");
+				} else {
+					KomunikatKasa odp;
+					while (msgrcv(msg_id, &odp, sizeof(KomunikatKasa) - sizeof(long), getpid(), 0) == -1) {
+						if (errno != EINTR) {
+							perror("Kierowca: blad msgrcv");
+							break;
+						}
+					}
+					zapisz_log("Kierowca", "Oplacil rachunek przy kasie i opuszcza stacje.");
+				}
+
+				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+				if (stacja->kolejki_kas[0] > 0) stacja->kolejki_kas[0]--;
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 			}
 		}
