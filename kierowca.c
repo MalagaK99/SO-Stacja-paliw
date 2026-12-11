@@ -58,6 +58,10 @@ int main() {
 	int czy_vip = ((rand() % 1000) < 3) ? 1 : 0;
         int czy_bistro = (typ == TYLKO_SKLEP || (rand() % 100 < 20)) ? 1 : 0;
 
+	//ok.2% na zjazd na parking przed zaplata
+	int zwalnia_przed_zaplata = (rand() % 100 < 2) ? 1 : 0;
+	int zajeto_parking = 0;
+
 	if (typ == PALIWO_NIEOBSLUGIWANE) {
 		zapisz_log("Kierowca", "Nadjechal pojazd z paliwem CNG/H2 - brak dystrybutora, odjezdza.");
 		shmdt(stacja);
@@ -154,6 +158,18 @@ int main() {
 				zapisz_log("Kierowca", "Rozpoczyna tankowanie paliwa...");
 				usleep(300000);
 				zapisz_log("Kierowca", "Zakonczyl tankowanie i idzie oplacic rachunek.");
+				if (zwalnia_przed_zaplata) {
+					zapisz_log("Kierowca", "Zwalnia dystrybutor przed zaplata i szuka miejsca na parkingu.");
+					sem_czekaj(sem_id, SEM_PARKING);
+					zajeto_parking = 1;
+
+					sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+					stacja->zajete_parkingi++;
+					stacja->dystrybutory[wybrane_stanowisko].zajete = 0;
+					sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+					wybrane_stanowisko = -1;
+				}
 
 			}
 
@@ -188,9 +204,23 @@ int main() {
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 			}
 		}
+	} else {
+		zapisz_log("Kierowca", "Przyjechal tylko na zakupy. Szuka miejsca parkingowego...");
+		sem_czekaj(sem_id, SEM_PARKING);
+		zajeto_parking = 1;
+
+		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+		stacja->zajete_parkingi++;
+		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 	}
 
-
+	if (zajeto_parking) {
+		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+		stacja->zajete_parkingi--;
+		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+		sem_sygnalizuj(sem_id, SEM_PARKING);
+		zapisz_log("Kierowca", "Zwolnil miejsce parkingowe.");
+	}
 
 	shmdt(stacja);
 	return 0;
