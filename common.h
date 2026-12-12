@@ -72,6 +72,7 @@ typedef struct {
 
 	int aktywne_kasy;
 	int kolejki_kas[LICZBA_KAS];
+	int godzina;
 
 	int stacja_otwarta;
 	int ewakuacja;

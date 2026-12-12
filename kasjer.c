@@ -32,6 +32,8 @@ int main(int argc, char *argv[]) {
 
 	KomunikatKasa msg;
 
+	time_t ostatnia_godzina_czas = time(NULL);
+
 	while (1) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 		int otwarta = stacja->stacja_otwarta;
@@ -46,6 +48,29 @@ int main(int argc, char *argv[]) {
 		if (nr_kasy >= aktywne) {
 			usleep(200000);
 			continue;
+		}
+
+		if (nr_kasy == 0) {
+			time_t teraz = time(NULL);
+			//1s = 1h symulacji
+			if (teraz - ostatnia_godzina_czas >= 1) {
+				ostatnia_godzina_czas = teraz;
+				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+				stacja->godzina = (stacja->godzina + 1) % 24;
+				int min_kas = (stacja->godzina >= 9 && stacja->godzina < 18) ? 2 : 1;
+
+				if (stacja->aktywne_kasy < min_kas) {
+					stacja->aktywne_kasy = min_kas;
+					char info[128];
+					snprintf(info, sizeof(info), "Godzina %02d:00 - otwarto minimalna liczbe kas %d",
+						 stacja->godzina, stacja->aktywne_kasy);
+					zapisz_log(nazwa, info);
+				} else if (stacja->godzina == 18 && stacja->aktywne_kasy > 1 && stacja->kolejki_kas[0] == 0) {
+					stacja->aktywne_kasy = 1;
+					zapisz_log(nazwa, "Godzina 18:00 - koniec szczytu, powrot do 1 aktywnej kasy.");
+				}
+				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			}
 		}
 
 		ssize_t odebrano = msgrcv(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), MSG_KLIENT_VIP, IPC_NOWAIT);
