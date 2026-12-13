@@ -1,5 +1,26 @@
 #include "common.h"
 
+void aktualizuj_liczbe_kas(StacjaPaliw *stacja, const char *nazwa_kasjera) {
+	int k = stacja->kolejki_kas[0];
+	int n = stacja->aktywne_kasy;
+	int min_kas = (stacja->godzina >= 9 && stacja->godzina < 18) ? 2 : 1;
+
+	if (k > 5 && n < LICZBA_KAS) {
+		stacja->aktywne_kasy++;
+		char info[128];
+		snprintf(info, sizeof(info), "Kolejka wynosi %d osob (>5) - otwarto kase nr %d (aktywne: %d).",
+			 k, stacja->aktywne_kasy, stacja->aktywne_kasy);
+		zapisz_log(nazwa_kasjera, info);
+	} else if (n > min_kas && k < 5 * (n - 1)) {
+		char info[128];
+		snprintf(info, sizeof(info), "Maly ruch (kolejka: %d) - zamknieto kase nr %d (aktywne: %d).",
+			 k, stacja->aktywne_kasy, stacja->aktywne_kasy - 1);
+		stacja->aktywne_kasy--;
+		zapisz_log(nazwa_kasjera, info);
+	}
+}
+
+
 int main(int argc, char *argv[]) {
     	if (argc < 2) {
 		fprintf(stderr, "Uzycie: %s <numer_kasy>\n", argv[0]);
@@ -71,6 +92,9 @@ int main(int argc, char *argv[]) {
 				}
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 			}
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			aktualizuj_liczbe_kas(stacja, nazwa);
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 		}
 
 		ssize_t odebrano = msgrcv(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), MSG_KLIENT_VIP, IPC_NOWAIT);

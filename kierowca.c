@@ -76,9 +76,10 @@ int main() {
 
 		if (typ == POJAZD_ELEKTRYCZNY) {
 			for (int i = 0; i < LICZBA_LADOWAREK; i++) {
-				if (stacja->ladowarki[i].aktywne && 
-				stacja->ladowarki[i].dlugosc_kolejki < min_kolejka) {
-					min_kolejka = stacja->ladowarki[i].dlugosc_kolejki;
+				int aktualne_obciazenie = stacja->ladowarki[i].dlugosc_kolejki + stacja->ladowarki[i].zajete;
+				if (stacja->ladowarki[i].aktywne &&
+				aktualne_obciazenie < min_kolejka) {
+					min_kolejka = aktualne_obciazenie;
 					wybrane_stanowisko = i;
 				}
 			}
@@ -88,10 +89,11 @@ int main() {
 			}
 		} else {
 			for (int i = 0; i < LICZBA_DYSTRYBUTOROW; i++) {
+				 int aktualne_obciazenie = stacja->dystrybutory[i].dlugosc_kolejki + stacja->dystrybutory[i].zajete;
 				if (stacja->dystrybutory[i].aktywne &&
 				czy_pasuje_stanowisko(i, typ, czy_ciezarowka) &&
-				stacja->dystrybutory[i].dlugosc_kolejki < min_kolejka) {
-					min_kolejka = stacja->dystrybutory[i].dlugosc_kolejki;
+				aktualne_obciazenie < min_kolejka) {
+					min_kolejka = aktualne_obciazenie;
 					wybrane_stanowisko = i;
 				}
 			}
@@ -146,63 +148,63 @@ int main() {
 			}
 			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 			usleep(100000);
+		}
 
-			if (typ == POJAZD_ELEKTRYCZNY) {
-				zapisz_log("Kierowca", "Rozpoczyna szybkie ladowanie baterii...");
-				usleep(600000);
+		if (typ == POJAZD_ELEKTRYCZNY) {
+			zapisz_log("Kierowca", "Rozpoczyna szybkie ladowanie baterii...");
+			usleep(600000);
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			stacja->ladowarki[wybrane_stanowisko].zajete = 0;
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			zapisz_log("Kierowca", "Zakonczyl ladowanie i zwalnia ladowarke.");
+		} else {
+			zapisz_log("Kierowca", "Rozpoczyna tankowanie paliwa...");
+			usleep(300000);
+			zapisz_log("Kierowca", "Zakonczyl tankowanie i idzie oplacic rachunek.");
+			if (zwalnia_przed_zaplata) {
+				zapisz_log("Kierowca", "Zwalnia dystrybutor przed zaplata i szuka miejsca na parkingu.");
+				sem_czekaj(sem_id, SEM_PARKING);
+				zajeto_parking = 1;
+
 				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-				stacja->ladowarki[wybrane_stanowisko].zajete = 0;
+				stacja->zajete_parkingi++;
+				stacja->dystrybutory[wybrane_stanowisko].zajete = 0;
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
-				zapisz_log("Kierowca", "Zakonczyl ladowanie i zwalnia ladowarke.");
+
+				wybrane_stanowisko = -1;
+			}
+
+		}
+
+		if (typ != POJAZD_ELEKTRYCZNY || czy_bistro) {
+			KomunikatKasa msg;
+			msg.mtype = czy_vip ? MSG_KLIENT_VIP : MSG_KLIENT_ZWYKLY;
+			msg.pid_kierowcy = getpid();
+			msg.nr_stanowiska = (typ == POJAZD_ELEKTRYCZNY) ? -1 : wybrane_stanowisko;
+			msg.czy_bistro = czy_bistro;
+			msg.czy_ciezarowka = czy_ciezarowka;
+
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			stacja->kolejki_kas[0]++;
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+			zapisz_log("Kierowca", czy_vip ? "Wchodzi do pawilonu jako VIP(omija kolejke)." : "Ustawia sie w kolejce do kasy.");
+
+			if (msgsnd(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), 0) == -1) {
+				perror("Kierowca: blad msgsnd");
 			} else {
-				zapisz_log("Kierowca", "Rozpoczyna tankowanie paliwa...");
-				usleep(300000);
-				zapisz_log("Kierowca", "Zakonczyl tankowanie i idzie oplacic rachunek.");
-				if (zwalnia_przed_zaplata) {
-					zapisz_log("Kierowca", "Zwalnia dystrybutor przed zaplata i szuka miejsca na parkingu.");
-					sem_czekaj(sem_id, SEM_PARKING);
-					zajeto_parking = 1;
-
-					sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-					stacja->zajete_parkingi++;
-					stacja->dystrybutory[wybrane_stanowisko].zajete = 0;
-					sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
-
-					wybrane_stanowisko = -1;
-				}
-
-			}
-
-			if (typ != POJAZD_ELEKTRYCZNY || czy_bistro) {
-				KomunikatKasa msg;
-				msg.mtype = czy_vip ? MSG_KLIENT_VIP : MSG_KLIENT_ZWYKLY;
-				msg.pid_kierowcy = getpid();
-				msg.nr_stanowiska = (typ == POJAZD_ELEKTRYCZNY) ? -1 : wybrane_stanowisko;
-				msg.czy_bistro = czy_bistro;
-				msg.czy_ciezarowka = czy_ciezarowka;
-
-				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-				stacja->kolejki_kas[0]++;
-				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
-				zapisz_log("Kierowca", czy_vip ? "Wchodzi do pawilonu jako VIP(omija kolejke)." : "Ustawoa sie w kolejce do kasy.");
-
-				if (msgsnd(msg_id, &msg, sizeof(KomunikatKasa) - sizeof(long), 0) == -1) {
-					perror("Kierowca: blad msgsnd");
-				} else {
-					KomunikatKasa odp;
-					while (msgrcv(msg_id, &odp, sizeof(KomunikatKasa) - sizeof(long), getpid(), 0) == -1) {
-						if (errno != EINTR) {
-							perror("Kierowca: blad msgrcv");
-							break;
-						}
+				KomunikatKasa odp;
+				while (msgrcv(msg_id, &odp, sizeof(KomunikatKasa) - sizeof(long), getpid(), 0) == -1) {
+					if (errno != EINTR) {
+						perror("Kierowca: blad msgrcv");
+						break;
 					}
-					zapisz_log("Kierowca", "Oplacil rachunek przy kasie i opuszcza stacje.");
 				}
-
-				sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-				if (stacja->kolejki_kas[0] > 0) stacja->kolejki_kas[0]--;
-				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+				zapisz_log("Kierowca", "Oplacil rachunek przy kasie i opuszcza stacje.");
 			}
+
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			if (stacja->kolejki_kas[0] > 0) stacja->kolejki_kas[0]--;
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 		}
 	} else {
 		zapisz_log("Kierowca", "Przyjechal tylko na zakupy. Szuka miejsca parkingowego...");

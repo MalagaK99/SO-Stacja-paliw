@@ -100,6 +100,7 @@ int main() {
 	stacja->stacja_otwarta = 1;
 	stacja->ewakuacja = 0;
 	stacja->aktywne_kasy = 1;
+	stacja->godzina = 8;
 
 	for (int i = 0; i < LICZBA_DYSTRYBUTOROW; i++) {
 		stacja->dystrybutory[i].aktywne = 1;
