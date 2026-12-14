@@ -1,4 +1,13 @@
 #include "common.h"
+#include <signal.h>
+
+volatile sig_atomic_t sygnal_zamknij_dystrybutor = 0;
+
+void obsluga_sigusr1(int sig) {
+	(void)sig;
+	sygnal_zamknij_dystrybutor = 1;
+}
+
 
 int main() {
 	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
@@ -19,11 +28,35 @@ int main() {
 
 	zapisz_log("Kierownik", "Kierownik stacji objal zmiane");
 
+	signal(SIGUSR1, obsluga_sigusr1);
+
 	while (1) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 		int otwarta = stacja->stacja_otwarta;
 		int ewakuacja = stacja->ewakuacja;
 		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+		if (sygnal_zamknij_dystrybutor) {
+			sygnal_zamknij_dystrybutor = 0;
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			int zamkniety = -1;
+			for (int i = LICZBA_DYSTRYBUTOROW - 1; i >= 0; i++) {
+				if (stacja->dystrybutory[i].aktywne) {
+					stacja->dystrybutory[i].aktywne = 0;
+					zamkniety = i;
+					break;
+				}
+			}
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+			if (zamkniety != -1) {
+				char info[128];
+				snprintf(info, sizeof(info), "SYGNAL 1 (SIGUSR1): Zamknieto dystrybutor nr %d!", zamkniety + 1);
+				zapisz_log("Kierownik", info);
+			} else {
+				zapisz_log("Kierownik", "SYGNAL 1 (SIGUSR1): Wszystkie dystrybutory sa juz zamkniete.");
+			}
+		}
 
 		if (!otwarta || ewakuacja) {
 			break;
