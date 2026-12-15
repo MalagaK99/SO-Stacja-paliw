@@ -193,13 +193,32 @@ int main() {
 				perror("Kierowca: blad msgsnd");
 			} else {
 				KomunikatKasa odp;
-				while (msgrcv(msg_id, &odp, sizeof(KomunikatKasa) - sizeof(long), getpid(), 0) == -1) {
-					if (errno != EINTR) {
+				int oplacono = 0;
+				while (1) {
+					sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+					int ewakuacja = stacja->ewakuacja;
+					sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+					if (ewakuacja) {
+						zapisz_log("Kierowca", "EWAKUACJA! Opuszcza pawilon bez czekania na paragon.");
+						break;
+					}
+
+					ssize_t r = msgrcv(msg_id, &odp, sizeof(KomunikatKasa) - sizeof(long), getpid(), IPC_NOWAIT);
+					if (r != -1) {
+						oplacono = 1;
+						break;
+					}
+					if (errno != ENOMSG && errno != EINTR) {
 						perror("Kierowca: blad msgrcv");
 						break;
 					}
+					usleep(50000);
 				}
-				zapisz_log("Kierowca", "Oplacil rachunek przy kasie i opuszcza stacje.");
+				if (oplacono) {
+					zapisz_log("Kierowca", "Oplacil rachunek przy kasie i opuszcza stacje.");
+				}
+
 			}
 
 			sem_czekaj(sem_id, SEM_MUTEX_STACJA);

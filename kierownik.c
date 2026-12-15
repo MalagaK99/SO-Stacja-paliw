@@ -8,6 +8,13 @@ void obsluga_sigusr1(int sig) {
 	sygnal_zamknij_dystrybutor = 1;
 }
 
+volatile sig_atomic_t sygnal_ewakuacja = 0;
+
+void obsluga_sigusr2(int sig) {
+	(void)sig;
+	sygnal_ewakuacja = 1;
+}
+
 
 int main() {
 	key_t klucz_shm = ftok(KLUCZ_SHM_PATH, KLUCZ_SHM_ID);
@@ -29,6 +36,7 @@ int main() {
 	zapisz_log("Kierownik", "Kierownik stacji objal zmiane");
 
 	signal(SIGUSR1, obsluga_sigusr1);
+	signal(SIGUSR2, obsluga_sigusr2);
 
 	while (1) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
@@ -56,6 +64,17 @@ int main() {
 			} else {
 				zapisz_log("Kierownik", "SYGNAL 1 (SIGUSR1): Wszystkie dystrybutory sa juz zamkniete.");
 			}
+		}
+
+		if (sygnal_ewakuacja) {
+			sygnal_ewakuacja = 0;
+			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+			stacja->ewakuacja = 1;
+			stacja->stacja_otwarta = 0;
+			sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+
+			zapisz_log("Kierownik", "SYGNAL 2 (SIGUSR2): ZARZADZONO EWAKUACJE STACJI! Wszyscy opuszczaja teren.");
+			break;
 		}
 
 		if (!otwarta || ewakuacja) {

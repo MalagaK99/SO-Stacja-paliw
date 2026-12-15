@@ -139,6 +139,10 @@ int main() {
 	}
 	srand(time(NULL));
 	for (int i = 0; i < 6; i++) {
+		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+		int stop = (!stacja->stacja_otwarta || stacja->ewakuacja);
+		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
+		if (stop) break;
 		pid_t pid_auta = fork();
 		if (pid_auta == -1) {
 			perror("Blad fork dla kierowcy");
