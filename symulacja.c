@@ -138,11 +138,16 @@ int main() {
 		}
 	}
 	srand(time(NULL));
-	for (int i = 0; i < 6; i++) {
+	time_t start_symulacji = time(NULL);
+	int czas_trwania_sekundy = 16; //16h symulacji (od 8 do 24)
+	while (time(NULL) - start_symulacji < czas_trwania_sekundy) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 		int stop = (!stacja->stacja_otwarta || stacja->ewakuacja);
 		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 		if (stop) break;
+
+		while (waitpid(-1, NULL, WNOHANG) > 0);
+
 		pid_t pid_auta = fork();
 		if (pid_auta == -1) {
 			perror("Blad fork dla kierowcy");
@@ -151,9 +156,8 @@ int main() {
 			perror("Blad execl dla kierowcy");
 			exit(EXIT_FAILURE);
 		}
-		usleep((rand() % 300 + 150) * 1000);
+		usleep((rand() % 250 + 150) * 1000);
 	}
-	sleep(3);
 
 	sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 	stacja->stacja_otwarta = 0;

@@ -197,10 +197,13 @@ int main() {
 				while (1) {
 					sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 					int ewakuacja = stacja->ewakuacja;
+					int otwarta = stacja->stacja_otwarta;
 					sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 
-					if (ewakuacja) {
-						zapisz_log("Kierowca", "EWAKUACJA! Opuszcza pawilon bez czekania na paragon.");
+					if (ewakuacja || !otwarta) {
+						zapisz_log("Kierowca", ewakuacja ?
+							  "EWAKUACJA! Opuszcza pawilon bez czekania na paragon." :
+							  "Stacja zamknieta - kasy nieczynne, kierowca opuszcza pawilon.");
 						break;
 					}
 
