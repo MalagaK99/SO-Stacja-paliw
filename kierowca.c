@@ -133,10 +133,50 @@ int main() {
 					&stacja->dystrybutory[wybrane_stanowisko];
 			if (!st->aktywne) {
 				st->dlugosc_kolejki--;
+				int nowe_stanowisko = -1;
+				int min_kol = 999999;
+
+				if (typ == POJAZD_ELEKTRYCZNY) {
+					for (int i = 0; i < LICZBA_LADOWAREK; i++) {
+						int obc = stacja->ladowarki[i].dlugosc_kolejki + stacja->ladowarki[i].zajete;
+						if (stacja->ladowarki[i].aktywne && obc < min_kol) {
+							min_kol = obc;
+							nowe_stanowisko = i;
+						}
+					}
+					if (nowe_stanowisko != -1) {
+						stacja->ladowarki[nowe_stanowisko].dlugosc_kolejki++;
+					}
+				} else {
+					for (int i = 0; i < LICZBA_DYSTRYBUTOROW; i++) {
+						int obc = stacja->dystrybutory[i].dlugosc_kolejki + stacja->dystrybutory[i].zajete;
+						if (stacja->dystrybutory[i].aktywne &&
+						    czy_pasuje_stanowisko(i, typ, czy_ciezarowka) &&
+						    obc < min_kol) {
+							min_kol = obc;
+							nowe_stanowisko = i;
+						}
+					}
+					if (nowe_stanowisko != -1) {
+						stacja->dystrybutory[nowe_stanowisko].dlugosc_kolejki++;
+					}
+				}
+
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
-				zapisz_log("Kierowca", "Stanowisko zostalo zamkniete przez kierownika. Odjezdza.");
-				shmdt(stacja);
-				return 0;
+
+				if (nowe_stanowisko != -1) {
+					char msg_przek[128];
+					snprintf(msg_przek, sizeof(msg_przek),
+						 "Stanowisko nr %d zamkniete - przekierowanie na stanowisko nr %d.",
+						  wybrane_stanowisko + 1, nowe_stanowisko + 1);
+					zapisz_log("Kierowca", msg_przek);
+					wybrane_stanowisko = nowe_stanowisko;
+					continue;
+				} else {
+					zapisz_log("Kierowca", "Stanowisko zostalo zamkniete i brak innych pasujacych. Odjezdza.");
+					shmdt(stacja);
+					return 0;
+				}
 			}
 
 			if (!st->zajete) {
