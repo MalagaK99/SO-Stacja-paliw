@@ -1,5 +1,31 @@
 #include "common.h"
 
+#define KOLOR_RESET	"\033[0m"
+#define KOLOR_KIEROWNIK "\033[1;31m"
+#define KOLOR_KIEROWCA	"\033[0;32m"
+#define KOLOR_KASJER	"\033[0;33m"
+#define KOLOR_SYMULACJA	"\033[1;36m"
+#define KOLOR_ALERT	"\033[1;35m"
+
+static const char *wybierz_kolor(const char *nadawca, const char *komunikat) {
+	if (strstr(komunikat, "EWAKUACJA") != NULL || strstr(komunikat, "SYGNAL") != NULL) {
+		return KOLOR_ALERT;
+	}
+	if (strcmp(nadawca, "Kierownik") == 0) {
+		return KOLOR_KIEROWNIK;
+	}
+	if (strcmp(nadawca, "Kierowca") == 0) {
+                return KOLOR_KIEROWCA;
+        }
+	if (strncmp(nadawca, "KASJER", 6) == 0) {
+                return KOLOR_KASJER;
+        }
+	if (strcmp(nadawca, "Symulacja") == 0) {
+                return KOLOR_SYMULACJA;
+        }
+	return KOLOR_RESET;
+}
+
 void zapisz_log(const char *kto, const char *wiadomosc) {
 	int fd = open(PLIK_LOGOW, O_WRONLY | O_CREAT | O_APPEND, 0640); //rw-r-----
 	if (fd == -1) {
@@ -24,14 +50,21 @@ void zapisz_log(const char *kto, const char *wiadomosc) {
 	int dlugosc = snprintf(bufor, sizeof(bufor), "[%s] [%s | PID:%d] %s\n", czas_str, kto, getpid(), wiadomosc);
 
 	if (dlugosc > 0){
-		printf("%s", bufor);
+		if (isatty(STDOUT_FILENO)) {
+			const char *kolor = wybierz_kolor(kto, wiadomosc);
+			printf("[%s] %s[%s | PID:%d] %s%s\n", czas_str, kolor, kto, getpid(), wiadomosc, KOLOR_RESET);
+		} else {
+			printf("%s", bufor);
+		}
+		fflush(stdout);
+
 		if (write(fd, bufor, dlugosc) == -1) {
 			perror("Blad zapisu do pliku logow(write)");
 		}
 	}
 
 	if (close(fd) == -1) {
-		perror("Blad zamkniecia plikuu logow(close)");
+		perror("Blad zamkniecia pliku logow(close)");
 	}
 }
 
