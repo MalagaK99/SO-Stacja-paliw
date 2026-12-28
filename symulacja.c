@@ -8,6 +8,8 @@ int shm_id = -1;
 int sem_id = -1;
 StacjaPaliw *stacja = NULL;
 
+volatile sig_atomic_t przerwano = 0;
+
 void sprzataj_zasoby() {
 	if (stacja != NULL && stacja != (void *)-1) {
 		if (shmdt(stacja) == -1) {
@@ -36,12 +38,7 @@ void sprzataj_zasoby() {
 
 void obsluga_sigint(int sig) {
 	(void)sig;
-	zapisz_log("Symulacja", "Otrzymano SIGINT. Przerywanie symulacji...");
-	if (stacja != NULL && stacja != (void *)-1) {
-		stacja->stacja_otwarta = 0;
-		stacja->ewakuacja = 1;
-	}
-	exit(EXIT_SUCCESS);
+	przerwano = 1;
 }
 
 
@@ -119,9 +116,10 @@ int main() {
 		exit(EXIT_FAILURE);
 	} else if (pid_kierownika == 0) {
 		//proces potomny odpala kierownika
+		signal(SIGINT, SIG_IGN);
 		execl("./kierownik", "kierownik", NULL);
 		perror("Blad execl dla kierownika");
-		exit(EXIT_FAILURE);
+		_exit(EXIT_FAILURE);
 	}
 
 	for (int i = 0; i < LICZBA_KAS; i++) {
@@ -132,15 +130,16 @@ int main() {
 		} else if (pid_kasy == 0) {
 			char nr_kasy[8];
 			snprintf(nr_kasy, sizeof(nr_kasy), "%d", i);
+			signal(SIGINT, SIG_IGN);
 			execl("./kasjer", "kasjer", nr_kasy, NULL);
 			perror("Blad execl dla kasjera");
-			exit(EXIT_FAILURE);
+			_exit(EXIT_FAILURE);
 		}
 	}
 	srand(time(NULL));
 	time_t start_symulacji = time(NULL);
 	int czas_trwania_sekundy = 16; //16h symulacji (od 8 do 24)
-	while (time(NULL) - start_symulacji < czas_trwania_sekundy) {
+	while (!przerwano && time(NULL) - start_symulacji < czas_trwania_sekundy) {
 		sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 		int stop = (!stacja->stacja_otwarta || stacja->ewakuacja);
 		sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
@@ -151,19 +150,33 @@ int main() {
 		pid_t pid_auta = fork();
 		if (pid_auta == -1) {
 			perror("Blad fork dla kierowcy");
+			exit(EXIT_FAILURE);
 		} else if (pid_auta == 0) {
+			signal(SIGINT, SIG_IGN);
 			execl("./kierowca", "kierowca", NULL);
 			perror("Blad execl dla kierowcy");
-			exit(EXIT_FAILURE);
+			_exit(EXIT_FAILURE);
 		}
 		usleep((rand() % 250 + 150) * 1000);
 	}
 
 	sem_czekaj(sem_id, SEM_MUTEX_STACJA);
+
+	if (przerwano) {
+		stacja->ewakuacja = 1;
+	}
 	stacja->stacja_otwarta = 0;
 	sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
 
-	while (wait(NULL) > 0);
+	if (przerwano) {
+		zapisz_log("Symulacja", "Otrzymano SIGINT. Ewakuacja i oczekiwanie na zakonczenie procesow...");
+	}
+
+	while (1) {
+		pid_t w = wait(NULL);
+		if (w == -1 && errno == EINTR) continue;
+		if (w <= 0) break;
+	}
 
 	zapisz_log("Symulacja", "Zakonczono dzialanie symulacji.");
 	return 0;
