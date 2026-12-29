@@ -124,11 +124,13 @@ int main() {
 
 		while (1) {
 			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
-			if (stacja->ewakuacja) {
+			if (stacja->ewakuacja || !stacja->stacja_otwarta) {
+				int ew = stacja->ewakuacja;
 				if (typ == POJAZD_ELEKTRYCZNY) stacja->ladowarki[wybrane_stanowisko].dlugosc_kolejki--;
 				else stacja->dystrybutory[wybrane_stanowisko].dlugosc_kolejki--;
 				sem_sygnalizuj(sem_id, SEM_MUTEX_STACJA);
-				zapisz_log("Kierowca", "EWAKUACJA! Opuszcza kolejke i wyjezdza ze stacji.");
+				zapisz_log("Kierowca", ew ? "EWAKUACJA! Opuszcza kolejke i wyjezdza ze stacji." :
+					   "Stacja zamknieta - kierowca opuszcza kolejke i wyjezdza.");
 				shmdt(stacja);
 				return 0;
 			}

@@ -48,7 +48,7 @@ int main() {
 			sygnal_zamknij_dystrybutor = 0;
 			sem_czekaj(sem_id, SEM_MUTEX_STACJA);
 			int zamkniety = -1;
-			for (int i = LICZBA_DYSTRYBUTOROW - 1; i >= 0; i++) {
+			for (int i = LICZBA_DYSTRYBUTOROW - 1; i >= 0; i--) {
 				if (stacja->dystrybutory[i].aktywne) {
 					stacja->dystrybutory[i].aktywne = 0;
 					zamkniety = i;

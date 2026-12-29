@@ -5,7 +5,7 @@ void aktualizuj_liczbe_kas(StacjaPaliw *stacja, const char *nazwa_kasjera) {
 	int n = stacja->aktywne_kasy;
 	int min_kas = (stacja->godzina >= 9 && stacja->godzina < 18) ? 2 : 1;
 
-	if (k > 5 && n < LICZBA_KAS) {
+	if (k > 5 * n && n < LICZBA_KAS) {
 		stacja->aktywne_kasy++;
 		char info[128];
 		snprintf(info, sizeof(info), "Kolejka wynosi %d osob (>5) - otwarto kase nr %d (aktywne: %d).",
