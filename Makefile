@@ -1,19 +1,23 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -std=gnu99
+CFLAGS = -Wall -Wextra -Wpedantic -std=c11 -O2 -D_XOPEN_SOURCE=700
 
-all: symulacja kierownik kasjer kierowca
+TARGETS = symulacja kierownik kasjer kierowca
+
+all: $(TARGETS)
 
 symulacja: symulacja.c common.c common.h
-	$(CC) $(CFLAGS) -o symulacja symulacja.c common.c
+	$(CC) $(CFLAGS) symulacja.c common.c -o symulacja
 
 kierownik: kierownik.c common.c common.h
-	$(CC) $(CFLAGS) -o kierownik kierownik.c common.c
+	$(CC) $(CFLAGS) kierownik.c common.c -o kierownik
 
 kasjer: kasjer.c common.c common.h
-	$(CC) $(CFLAGS) -o kasjer kasjer.c common.c
+	$(CC) $(CFLAGS) kasjer.c common.c -o kasjer
 
 kierowca: kierowca.c common.c common.h
-	$(CC) $(CFLAGS) -o kierowca kierowca.c common.c
+	$(CC) $(CFLAGS) kierowca.c common.c -o kierowca
 
 clean:
-	rm -f symulacja kierownik kasjer kierowca symulacja_log.txt
+	rm -f $(TARGETS) symulacja_log.txt kierownik_cmd.txt
+
+.PHONY: all clean
